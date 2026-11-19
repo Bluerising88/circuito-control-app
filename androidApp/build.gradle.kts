@@ -14,8 +14,10 @@ val local = Properties().apply {
 fun propiedad(nombre: String): String =
     (local.getProperty(nombre) ?: providers.gradleProperty(nombre).orNull ?: System.getenv(nombre) ?: "").trim()
 
-val apiDev = propiedad("circuito.apiDev").ifBlank { "http://10.0.2.2:8081" }
+// Por defecto siempre producción (app interna para clientes). Solo para desarrollo local:
+// en local.properties → circuito.apiDev=http://10.0.2.2:8081
 val apiProd = "https://portal.monitor.com.py"
+val apiDev = propiedad("circuito.apiDev").ifBlank { apiProd }
 
 val versionApp = Properties().apply { rootProject.file("version.properties").inputStream().use { load(it) } }
 val versionCodigo = versionApp.getProperty("versionCode").trim().toInt()

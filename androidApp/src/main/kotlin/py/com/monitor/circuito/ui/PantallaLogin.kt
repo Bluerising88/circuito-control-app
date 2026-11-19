@@ -39,7 +39,6 @@ fun PantallaLogin(
 ) {
     var usuario by remember { mutableStateOf("") }
     var clave by remember { mutableStateOf("") }
-    var baseUrl by remember { mutableStateOf(app.baseUrl) }
     var cargando by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(mensajeInicial) }
     val scope = rememberCoroutineScope()
@@ -78,18 +77,6 @@ fun PantallaLogin(
             modifier = Modifier.fillMaxWidth(),
             enabled = !cargando,
         )
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            value = baseUrl,
-            onValueChange = { baseUrl = it },
-            label = { Text("Servidor") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            enabled = !cargando,
-            supportingText = {
-                Text("Emulador: http://10.0.2.2:8081 · Teléfono: adb reverse o IP de la PC")
-            },
-        )
         if (!error.isNullOrBlank()) {
             Spacer(Modifier.height(12.dp))
             Text(error!!, color = MaterialTheme.colorScheme.error)
@@ -107,7 +94,6 @@ fun PantallaLogin(
                     }
                     cargando = true
                     scope.launch {
-                        app.baseUrl = baseUrl.trim().ifBlank { app.baseUrl }
                         when (val r = app.api.login(usuario.trim(), clave)) {
                             is Respuesta.Ok -> {
                                 app.sesion.guardar(r.valor)

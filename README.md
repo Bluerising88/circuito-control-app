@@ -2,15 +2,14 @@
 
 App Android **interna** (no va a Play Store). Se instala a mano desde el [release de GitHub](https://github.com/Bluerising88/circuito-control-app/releases).
 
-Versión actual: **0.1.0** (`version.properties`).
+Versión actual: **0.1.1** (`version.properties`).
 
 ## Qué hace
 
-1. **Login** (usuario/clave) → guarda el token.
+1. **Login** (usuario/clave) → guarda el token. Habla con **https://portal.monitor.com.py** (fijo; no se elige servidor en pantalla).
 2. Según el **rol** del usuario (creado en el portal → Circuito → Configuración de la app):
    - **CHECKLIST**: lista pendientes → formulario → guarda check-list.
    - **MANTENIMIENTO**: pendientes → órdenes abiertas → registra trabajo.
-3. URL del servidor configurable en la pantalla de login.
 
 No incluye aprobar / listo para viaje (eso queda en el portal).
 
@@ -41,32 +40,19 @@ APK: `androidApp\build\outputs\apk\debug\androidApp-debug.apk`
 adb install -r androidApp\build\outputs\apk\debug\androidApp-debug.apk
 ```
 
-## Probar contra el backend local
+## Backend
 
-El backend en 8081 necesita el secreto JWT de esta app (distinto del chofer y del portal):
+En producción la app usa el portal. El servidor necesita `APP_CIRCUITO_APP_JWT_SECRET` (≥32 caracteres, distinto del JWT del portal y del chofer) y el SQL `circuito_control_app_usuarios` corrido.
+
+### Desarrollo local (opcional)
+
+En `local.properties`:
 
 ```text
---app.circuito-app.jwt.secret=<al-menos-32-caracteres-al-azar>
+circuito.apiDev=http://10.0.2.2:8081
 ```
 
-o variable de entorno `APP_CIRCUITO_APP_JWT_SECRET`. Sin él, el login responde que la app no está habilitada.
-
-También: SQL `circuito_control_app_usuarios` ya corrido, y usuarios creados en el portal (rol Checklist y/o Mantenimiento).
-
-### Emulador
-
-Default debug: `http://10.0.2.2:8081` (la PC desde el emulador).
-
-### Teléfono físico
-
-```powershell
-adb reverse tcp:8081 tcp:8081
-```
-
-En la app, servidor: `http://127.0.0.1:8081`  
-(o la IP de la PC en la red Wi‑Fi, sin reverse).
-
-No uses la app del chofer ni su `local.properties`: este proyecto es hermano (`app-circuito-control/`), paquete y JWT distintos.
+Sin esa línea, debug y release apuntan a producción. No uses la app del chofer ni su `local.properties`.
 
 ## API
 

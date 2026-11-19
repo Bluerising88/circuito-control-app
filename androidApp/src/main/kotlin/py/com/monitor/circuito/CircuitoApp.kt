@@ -10,20 +10,15 @@ class CircuitoApp : Application() {
     lateinit var api: ApiCircuito
         private set
 
-    /** Base URL editable en runtime (pantalla de login / ajustes). */
-    var baseUrl: String = BuildConfig.API_BASE_URL
-        set(value) {
-            field = value.trimEnd('/')
-            if (::api.isInitialized) api.cerrar()
-            api = ApiCircuito(field)
-            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_URL, field).apply()
-        }
+    /** URL fija de build (producción). Solo se puede cambiar en desarrollo vía local.properties. */
+    val baseUrl: String = BuildConfig.API_BASE_URL.trimEnd('/')
 
     override fun onCreate() {
         super.onCreate()
         sesion = GestorSesion(this)
-        val guardada = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_URL, null)
-        baseUrl = guardada?.takeIf { it.isNotBlank() } ?: BuildConfig.API_BASE_URL
+        api = ApiCircuito(baseUrl)
+        // Limpia URL custom de versiones anteriores (campo Servidor en login).
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(KEY_URL).apply()
     }
 
     companion object {
