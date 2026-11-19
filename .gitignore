@@ -1,0 +1,29 @@
+# Gradle y builds
+.gradle/
+.kotlin/
+build/
+**/build/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+output-metadata.json
+*.log
+
+# Configuración local (sdk.dir, URL de desarrollo): nunca al repo
+local.properties
+
+# Firmas
+*.jks
+*.keystore
+*.pepk
+keystore.properties
+signing.properties
+*-release.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+.cxx/
+.externalNativeBuild/

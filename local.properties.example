@@ -1,0 +1,9 @@
+# Copiar a local.properties (ignorado por git) y completar.
+
+# Android SDK. En Windows las barras invertidas van dobles.
+sdk.dir=C\:\\Users\\<usuario>\\AppData\\Local\\Android\\Sdk
+
+# Backend para el build debug. Emulador: 10.0.2.2 es la PC.
+# Teléfono físico: usar http://127.0.0.1:8081 con `adb reverse tcp:8081 tcp:8081`,
+# o la IP de la PC en la red (p. ej. http://192.168.x.x:8081).
+circuito.apiDev=http://10.0.2.2:8081
