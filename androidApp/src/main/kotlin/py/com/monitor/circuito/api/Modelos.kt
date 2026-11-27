@@ -29,6 +29,18 @@ data class CicloDto(
     val idsConfigMantenimiento: List<Long>? = null,
     val cantidadRegistrosMantenimiento: Int? = null,
     val mantenimientoRegistrado: Boolean? = null,
+    val cantidadFotosChecklist: Int? = null,
+)
+
+@Serializable
+data class FotoChecklistDto(
+    val id: Long? = null,
+    val idCiclo: Long? = null,
+    val campo: String? = null,
+    val contentType: String? = null,
+    val ancho: Int? = null,
+    val alto: Int? = null,
+    val orden: Int? = null,
 )
 
 @Serializable
@@ -120,7 +132,7 @@ val CAMPOS_CHECKLIST = listOf(
     CampoChecklist("baliza", "Baliza"),
     CampoChecklist("gato", "Gato"),
     CampoChecklist("llaveRueda", "Llave de rueda"),
-)
+).sortedBy { it.label.lowercase() }
 
 /** Valores API: "1"=correcto, "2"=regular, "3"=malo */
 object ValorItem {

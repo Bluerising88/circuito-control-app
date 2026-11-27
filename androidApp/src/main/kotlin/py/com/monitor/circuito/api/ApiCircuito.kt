@@ -6,13 +6,18 @@ import io.ktor.client.engine.android.Android
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.bearerAuth
+import io.ktor.client.request.delete
+import io.ktor.client.request.forms.MultiPartFormDataContent
+import io.ktor.client.request.forms.formData
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
+import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -65,6 +70,81 @@ class ApiCircuito(baseUrl: String) {
             bearerAuth(token)
             contentType(ContentType.Application.Json)
             setBody(body)
+        }
+    }
+
+    suspend fun listarFotosChecklist(token: String, idCiclo: Long): Respuesta<List<FotoChecklistDto>> = pedir {
+        get("$base/checklist/$idCiclo/fotos") {
+            bearerAuth(token)
+            header(HttpHeaders.Accept, ContentType.Application.Json.toString())
+        }
+    }
+
+    suspend fun subirFotosChecklist(
+        token: String,
+        idCiclo: Long,
+        archivos: List<Pair<String, ByteArray>>,
+        campo: String? = null,
+    ): Respuesta<List<FotoChecklistDto>> = pedir {
+        post("$base/checklist/$idCiclo/fotos") {
+            bearerAuth(token)
+            setBody(
+                MultiPartFormDataContent(
+                    formData {
+                        if (!campo.isNullOrBlank()) {
+                            append("campo", campo)
+                        }
+                        archivos.forEachIndexed { i, (nombre, bytes) ->
+                            append(
+                                "files",
+                                bytes,
+                                Headers.build {
+                                    append(HttpHeaders.ContentType, "image/jpeg")
+                                    append(
+                                        HttpHeaders.ContentDisposition,
+                                        "filename=\"${nombre.ifBlank { "foto$i.jpg" }}\"",
+                                    )
+                                },
+                            )
+                        }
+                    },
+                ),
+            )
+        }
+    }
+
+    suspend fun borrarFotoChecklist(token: String, idCiclo: Long, idFoto: Long): Respuesta<Unit> {
+        val respuesta = try {
+            http.delete("$base/checklist/$idCiclo/fotos/$idFoto") {
+                bearerAuth(token)
+                header(HttpHeaders.Accept, ContentType.Application.Json.toString())
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return Respuesta.SinConexion(e.message)
+        }
+        if (!respuesta.status.isSuccess()) return fallo(respuesta)
+        return Respuesta.Ok(Unit)
+    }
+
+    suspend fun bytesFotoChecklist(token: String, idFoto: Long): Respuesta<ByteArray> {
+        val respuesta = try {
+            http.get("$base/checklist/fotos/$idFoto") {
+                bearerAuth(token)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return Respuesta.SinConexion(e.message)
+        }
+        if (!respuesta.status.isSuccess()) return fallo(respuesta)
+        return try {
+            Respuesta.Ok(respuesta.readRawBytes())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Respuesta.Fallo(respuesta.status.value, MSG_GENERICO)
         }
     }
 

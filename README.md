@@ -2,7 +2,7 @@
 
 App Android **interna** (no va a Play Store). Se instala a mano desde el [release de GitHub](https://github.com/Bluerising88/circuito-control-app/releases).
 
-Versión actual: **0.1.1** (`version.properties`).
+Versión actual: **0.1.8** (`version.properties`).
 
 ## Qué hace
 
@@ -62,7 +62,8 @@ Base: `/api/circuito-app/v1` — ver [docs/circuito-control-app/contrato-api.md]
 
 - `version.properties`: `versionCode` / `versionName`.
 - Tag Git: `v<versionName>` (p. ej. `v0.1.0`).
-- Release en GitHub con el APK adjunto (app interna; no hay tienda).
+- Release en GitHub con el APK **firmado** adjunto (app interna; no hay tienda).
+- Firma: `circuito.firma` en `~/.gradle/gradle.properties` apunta a un `.properties` fuera del repo (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Sin eso, `assembleRelease` corta.
 - Historial: [CHANGELOG.md](CHANGELOG.md).
 
 ## Relación con el monorepo

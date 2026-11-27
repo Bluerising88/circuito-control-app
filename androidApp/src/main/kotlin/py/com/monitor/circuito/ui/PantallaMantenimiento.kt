@@ -11,15 +11,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,7 +27,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -78,8 +77,8 @@ fun PantallaMantenimiento(
             sesion = sesion,
             ciclo = ciclo,
             onVolver = { cicloSel = null },
-            onRegistrado = {
-                okMsg = "Trabajo registrado."
+            onCicloSinOrdenes = {
+                okMsg = "No quedan órdenes abiertas."
                 cicloSel = null
                 recargar()
             },
@@ -90,47 +89,51 @@ fun PantallaMantenimiento(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Mantenimiento · ${sesion.usuario ?: ""}") },
-                actions = {
-                    TextButton(onClick = { recargar() }) { Text("Actualizar") }
-                    TextButton(onClick = onSalir) { Text("Salir") }
-                },
+            BarraApp(
+                titulo = "Mantenimiento",
+                subtitulo = sesion.usuario,
+                onActualizar = { recargar() },
+                onSalir = onSalir,
             )
         },
+        containerColor = MaterialTheme.colorScheme.background,
     ) { pad ->
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(pad)
-                .padding(16.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             if (!okMsg.isNullOrBlank()) {
-                Text(okMsg!!, color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.height(8.dp))
+                BannerMensaje(okMsg!!)
+                Spacer(Modifier.height(12.dp))
             }
             if (!error.isNullOrBlank()) {
-                Text(error!!, color = MaterialTheme.colorScheme.error)
-                Spacer(Modifier.height(8.dp))
+                BannerMensaje(error!!, error = true)
+                Spacer(Modifier.height(12.dp))
             }
             when {
-                cargando -> {
-                    Column(
-                        Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) { CircularProgressIndicator() }
-                }
-                lista.isEmpty() -> Text("No hay móviles en mantenimiento.")
-                else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                cargando -> EstadoCarga()
+                lista.isEmpty() -> EstadoVacio(
+                    titulo = "Sin pendientes",
+                    detalle = "No hay móviles en mantenimiento.",
+                    icono = Icons.Outlined.Build,
+                )
+                else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(lista, key = { it.id ?: it.idMovil ?: 0L }) { item ->
-                        BotonFila(
+                        val nOrdenes = item.idsConfigMantenimiento?.size
+                        TarjetaLista(
                             titulo = item.nombreMovil ?: "Móvil ${item.idMovil}",
                             subtitulo = listOfNotNull(
                                 item.patente,
-                                etiquetaEstado(item.estado),
-                                item.itemsFallidos?.takeIf { it.isNotBlank() },
+                                when {
+                                    nOrdenes != null && nOrdenes > 0 ->
+                                        if (nOrdenes == 1) "1 orden pendiente" else "$nOrdenes órdenes pendientes"
+                                    !item.itemsFallidos.isNullOrBlank() -> item.itemsFallidos
+                                    else -> null
+                                },
                             ).joinToString(" · "),
+                            chip = etiquetaEstado(item.estado),
                             onClick = { cicloSel = item },
                         )
                     }
@@ -147,21 +150,28 @@ private fun DetalleOrdenes(
     sesion: SesionGuardada,
     ciclo: CicloDto,
     onVolver: () -> Unit,
-    onRegistrado: () -> Unit,
+    onCicloSinOrdenes: () -> Unit,
     onSesionInvalida: () -> Unit,
 ) {
     var ordenes by remember { mutableStateOf<List<OrdenDto>>(emptyList()) }
     var cargando by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+    var okMsg by remember { mutableStateOf<String?>(null) }
     var ordenSel by remember { mutableStateOf<OrdenDto?>(null) }
     val scope = rememberCoroutineScope()
 
-    fun cargarOrdenes() {
+    fun cargarOrdenes(trasRegistro: Boolean = false) {
         cargando = true
         error = null
         scope.launch {
             when (val r = app.api.ordenes(sesion.token, ciclo.id!!)) {
-                is Respuesta.Ok -> ordenes = r.valor
+                is Respuesta.Ok -> {
+                    ordenes = r.valor.filter { it.id != null }
+                    if (trasRegistro && ordenes.isEmpty()) {
+                        onCicloSinOrdenes()
+                        return@launch
+                    }
+                }
                 else -> {
                     error = r.mensajeUsuario()
                     if (r is Respuesta.Fallo && r.http == 401) onSesionInvalida()
@@ -174,9 +184,11 @@ private fun DetalleOrdenes(
     LaunchedEffect(ciclo.id) { cargarOrdenes() }
 
     val orden = ordenSel
-    if (orden != null) {
+    if (orden != null && orden.id != null) {
         FormularioTrabajo(
-            titulo = orden.nombreComponente ?: orden.tipoMantenimiento ?: "Orden",
+            tituloOrden = etiquetaOrden(orden),
+            nombreMovil = ciclo.nombreMovil,
+            patente = ciclo.patente,
             onVolver = { ordenSel = null },
             onEnviar = { observacion, costo ->
                 when (
@@ -191,13 +203,14 @@ private fun DetalleOrdenes(
                     )
                 ) {
                     is Respuesta.Ok -> {
-                        onRegistrado()
-                        true
+                        ordenSel = null
+                        okMsg = "Trabajo registrado."
+                        cargarOrdenes(trasRegistro = true)
+                        null
                     }
                     else -> {
-                        error = r.mensajeUsuario()
                         if (r is Respuesta.Fallo && r.http == 401) onSesionInvalida()
-                        false
+                        r.mensajeUsuario()
                     }
                 }
             },
@@ -207,34 +220,55 @@ private fun DetalleOrdenes(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(ciclo.nombreMovil ?: "Órdenes") },
-                navigationIcon = { TextButton(onClick = onVolver) { Text("Volver") } },
+            BarraApp(
+                titulo = ciclo.nombreMovil ?: "Órdenes",
+                subtitulo = listOfNotNull(ciclo.patente, etiquetaEstado(ciclo.estado)).joinToString(" · "),
+                onVolver = onVolver,
             )
         },
+        containerColor = MaterialTheme.colorScheme.background,
     ) { pad ->
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(pad)
-                .padding(16.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
+            Text(
+                "Elegí el mantenimiento a registrar",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             if (!ciclo.itemsFallidos.isNullOrBlank()) {
-                Text("Fallos: ${ciclo.itemsFallidos}", style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(8.dp))
+                Text(
+                    "Fallos del check-list: ${ciclo.itemsFallidos}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            if (!okMsg.isNullOrBlank()) {
+                BannerMensaje(okMsg!!)
+                Spacer(Modifier.height(12.dp))
             }
             if (!error.isNullOrBlank()) {
-                Text(error!!, color = MaterialTheme.colorScheme.error)
-                Spacer(Modifier.height(8.dp))
+                BannerMensaje(error!!, error = true)
+                Spacer(Modifier.height(12.dp))
             }
             when {
-                cargando -> CircularProgressIndicator()
-                ordenes.isEmpty() -> Text("No hay órdenes abiertas.")
-                else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(ordenes, key = { it.id ?: 0L }) { o ->
-                        BotonFila(
-                            titulo = o.nombreComponente ?: o.tipoMantenimiento ?: "Orden ${o.id}",
-                            subtitulo = listOfNotNull(o.estadoActual, o.obsConMan).joinToString(" · "),
+                cargando -> EstadoCarga()
+                ordenes.isEmpty() -> EstadoVacio(
+                    titulo = "Sin órdenes abiertas",
+                    detalle = "Este móvil no tiene trabajos pendientes.",
+                    icono = Icons.Outlined.Build,
+                )
+                else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(ordenes, key = { it.id!! }) { o ->
+                        TarjetaLista(
+                            titulo = etiquetaOrden(o),
+                            subtitulo = "Tocá para registrar el trabajo",
+                            chip = o.estadoActual?.takeIf { it.isNotBlank() },
                             onClick = { ordenSel = o },
                         )
                     }
@@ -247,9 +281,11 @@ private fun DetalleOrdenes(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FormularioTrabajo(
-    titulo: String,
+    tituloOrden: String,
+    nombreMovil: String?,
+    patente: String?,
     onVolver: () -> Unit,
-    onEnviar: suspend (observacion: String?, costo: Double?) -> Boolean,
+    onEnviar: suspend (observacion: String?, costo: Double?) -> String?,
 ) {
     var observacion by remember { mutableStateOf("") }
     var costoTxt by remember { mutableStateOf("") }
@@ -259,54 +295,110 @@ private fun FormularioTrabajo(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(titulo) },
-                navigationIcon = { TextButton(onClick = onVolver) { Text("Volver") } },
+            BarraApp(
+                titulo = nombreMovil?.takeIf { it.isNotBlank() } ?: "Registrar trabajo",
+                subtitulo = patente,
+                onVolver = onVolver,
             )
         },
+        containerColor = MaterialTheme.colorScheme.background,
     ) { pad ->
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(pad)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            OutlinedTextField(
-                value = observacion,
-                onValueChange = { observacion = it },
-                label = { Text("Observación") },
+            Card(
                 modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = costoTxt,
-                onValueChange = { costoTxt = it },
-                label = { Text("Costo (opcional)") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-            )
-            if (!error.isNullOrBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Text(error!!, color = MaterialTheme.colorScheme.error)
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        "Orden",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        tituloOrden,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
             }
             Spacer(Modifier.height(16.dp))
-            Button(
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    OutlinedTextField(
+                        value = observacion,
+                        onValueChange = { observacion = it },
+                        label = { Text("Qué se hizo") },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3,
+                        shape = MaterialTheme.shapes.small,
+                        colors = coloresCampoTexto(),
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    OutlinedTextField(
+                        value = costoTxt,
+                        onValueChange = { costoTxt = it },
+                        label = { Text("Costo (opcional)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.small,
+                        colors = coloresCampoTexto(),
+                    )
+                }
+            }
+            if (!error.isNullOrBlank()) {
+                Spacer(Modifier.height(12.dp))
+                BannerMensaje(error!!, error = true)
+            }
+            Spacer(Modifier.height(20.dp))
+            BotonPrimario(
+                texto = "Registrar trabajo",
+                cargando = enviando,
                 onClick = {
                     enviando = true
                     error = null
                     scope.launch {
-                        val costo = costoTxt.trim().replace(',', '.').toDoubleOrNull()
-                        val ok = onEnviar(observacion.takeIf { it.isNotBlank() }, costo)
-                        if (!ok) error = error ?: "No se pudo registrar. Intentá de nuevo."
-                        enviando = false
+                        try {
+                            val costo = costoTxt.trim().replace(',', '.').toDoubleOrNull()
+                            val fallo = onEnviar(observacion.takeIf { it.isNotBlank() }, costo)
+                            if (fallo != null) {
+                                error = fallo.ifBlank { "No se pudo registrar. Intentá de nuevo." }
+                            }
+                        } catch (_: Exception) {
+                            error = "No se pudo registrar. Intentá de nuevo."
+                        } finally {
+                            enviando = false
+                        }
                     }
                 },
-                enabled = !enviando,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (enviando) CircularProgressIndicator() else Text("Registrar trabajo")
-            }
+            )
+            Spacer(Modifier.height(24.dp))
         }
     }
+}
+
+private fun etiquetaOrden(o: OrdenDto): String {
+    val deTipo = o.tipoMantenimiento?.trim()?.takeIf { it.isNotBlank() }
+    val deComp = o.nombreComponente?.trim()?.takeIf { it.isNotBlank() }
+    val deObs = o.obsConMan
+        ?.trim()
+        ?.removePrefix("CIRCUITO CONTROL")
+        ?.trim()
+        ?.trimStart('—', '-', '–')
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
+    return deTipo ?: deComp ?: deObs ?: "Orden ${o.id}"
 }

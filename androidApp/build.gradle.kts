@@ -23,6 +23,12 @@ val versionApp = Properties().apply { rootProject.file("version.properties").inp
 val versionCodigo = versionApp.getProperty("versionCode").trim().toInt()
 val versionNombre = versionApp.getProperty("versionName").trim()
 
+// Firma de release: circuito.firma (local.properties / ~/.gradle/gradle.properties / CIRCUITO_FIRMA)
+// es la RUTA a un .properties fuera del repo con storeFile, storePassword, keyAlias y keyPassword.
+val rutaFirma = propiedad("circuito.firma").ifBlank { System.getenv("CIRCUITO_FIRMA").orEmpty().trim() }
+val firma: Properties? = rutaFirma.takeIf { it.isNotEmpty() }?.let { file(it) }?.takeIf { it.isFile }
+    ?.let { f -> Properties().apply { f.inputStream().use { load(it) } } }
+
 android {
     namespace = "py.com.monitor.circuito"
     compileSdk = 35
@@ -35,6 +41,17 @@ android {
         versionName = versionNombre
     }
 
+    signingConfigs {
+        if (firma != null) {
+            create("release") {
+                storeFile = file(firma.getProperty("storeFile"))
+                storePassword = firma.getProperty("storePassword")
+                keyAlias = firma.getProperty("keyAlias")
+                keyPassword = firma.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".dev"
@@ -44,6 +61,8 @@ android {
         release {
             buildConfigField("String", "API_BASE_URL", "\"$apiProd\"")
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("release")
+                ?: error("Falta la firma de release (circuito.firma → .properties con storeFile/clave).")
         }
     }
 
@@ -61,6 +80,11 @@ android {
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}")
     }
+    lint {
+        // Bug de lint + lifecycle (KaCallableMemberCall); no es un problema del código.
+        disable += "NullSafeMutableLiveData"
+        checkReleaseBuilds = false
+    }
 }
 
 dependencies {
@@ -68,6 +92,7 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
+    implementation(libs.compose.material.icons.extended)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
     implementation(libs.activity.compose)
